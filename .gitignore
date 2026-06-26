@@ -1,0 +1,25 @@
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# Logs & temp
+*.log
+*.tmp
+*.temp
+
+# Node (if any future assets)
+node_modules/
+package-lock.json
+yarn.lock

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tensor Visualization</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #0d1117;
+            color: #c9d1d9;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 300;
+            margin-bottom: 0.5rem;
+            color: #58a6ff;
+        }
+        .subtitle {
+            color: #8b949e;
+            margin-bottom: 2.5rem;
+            font-size: 1.1rem;
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 1.5rem;
+            max-width: 800px;
+            width: 100%;
+        }
+        .card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-decoration: none;
+            color: inherit;
+            transition: border-color 0.2s, transform 0.2s;
+        }
+        .card:hover {
+            border-color: #58a6ff;
+            transform: translateY(-3px);
+        }
+        .card h2 {
+            font-size: 1.3rem;
+            font-weight: 500;
+            margin-bottom: 0.75rem;
+            color: #f0f6fc;
+        }
+        .card p {
+            color: #8b949e;
+            line-height: 1.5;
+            font-size: 0.95rem;
+            margin-bottom: 1rem;
+        }
+        .card .badge {
+            display: inline-block;
+            background: #1f6feb;
+            color: #fff;
+            font-size: 0.75rem;
+            padding: 0.2rem 0.6rem;
+            border-radius: 99px;
+            font-weight: 500;
+        }
+        .footer {
+            margin-top: 3rem;
+            color: #484f58;
+            font-size: 0.85rem;
+        }
+        .footer a { color: #58a6ff; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <h1>Tensor Visualization</h1>
+    <p class="subtitle">Interactive 3D visualizations of tensors and physical applications</p>
+    <div class="cards">
+        <a class="card" href="./stress-tensor-visualization-en-fix.html">
+            <h2>Stress Tensor</h2>
+            <p>Explore the second-order Cauchy stress tensor. Drag sliders to adjust stress components and see the traction vector update in real time.</p>
+            <span class="badge">Three.js 3D</span>
+        </a>
+        <a class="card" href="./nbody-visualization-en.html">
+            <h2>N-Body Gravity</h2>
+            <p>Simulate gravitational interactions between multiple particles. Colored arrows show the resultant gravitational force on each body.</p>
+            <span class="badge">Three.js 3D</span>
+        </a>
+    </div>
+    <div class="footer">
+        <a href="https://github.com/zmath01/tensor-visualization">GitHub</a> &middot;
+        <a href="./stress-tensor-visualization-zh.html">中文: 应力张量</a> &middot;
+        <a href="./nbody-visualization-zh.html">中文: N体引力</a>
+    </div>
+</body>
+</html>
