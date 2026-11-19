@@ -8,8 +8,8 @@ Interactive 3D visualizations of tensors and their physical applications, built 
 
 | Visualization | English | Chinese |
 |---|---|---|
-| **Stress Tensor** - Explore the second-order stress tensor. Rotate the view, drag sliders to adjust stress components, and see the traction vector update in real time. | [stress-tensor-visualization-en-fix.html](./stress-tensor-visualization-en-fix.html) | [stress-tensor-visualization-zh.html](./stress-tensor-visualization-zh.html) |
-| **N-Body Gravity** - Simulate gravitational interactions between multiple particles. Each particle's resultant gravitational force is shown as a colored arrow, demonstrating the tensor nature of the gravitational field. | [nbody-visualization-en.html](./nbody-visualization-en.html) | [nbody-visualization-zh.html](./nbody-visualization-zh.html) |
+| **Stress Tensor** - Explore the second-order stress tensor. Rotate the view, drag sliders to adjust the plane normal, and see the traction vector update in real time. | [stress-tensor-visualization-en-fix.html](./stress-tensor-visualization-en-fix.html) | [stress-tensor-visualization-zh.html](./stress-tensor-visualization-zh.html) |
+| **N-Body Gravity** - Simulate gravitational interactions between multiple particles. Each particle's resultant gravitational force is shown as a colored arrow, illustrating the resultant force vector. | [nbody-visualization-en.html](./nbody-visualization-en.html) | [nbody-visualization-zh.html](./nbody-visualization-zh.html) |
 
 ### Direct Links (GitHub Pages)
 
@@ -19,7 +19,7 @@ Interactive 3D visualizations of tensors and their physical applications, built 
 ## Features
 
 - **Stress Tensor**: Interactive 3D visualization of Cauchy stress tensor with real-time traction vector computation
-- **N-Body Gravity**: Particle simulation with gravitational force arrows showing covariance of vector components
+- **N-Body Gravity**: Particle simulation with softened pair forces, trajectory trails, and a consistent energy readout
 
 ## Usage
 
@@ -38,7 +38,7 @@ xdg-open stress-tensor-visualization-en-fix.html
 
 ## Deployment
 
-This repository is configured for automatic deployment to GitHub Pages via GitHub Actions. Every push to the \`main\` branch triggers a workflow that deploys the static files.
+This repository is configured for automatic deployment to GitHub Pages via GitHub Actions. Every push to the `main` branch triggers a workflow that deploys the static files.
 
 ## License
 

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>N-Body Gravity · Tensor Structure Visualization</title>
+    <title>N-Body Gravity · Force Vector Visualization</title>
     <style>
         body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         #info {
@@ -104,14 +104,23 @@
             pointer-events: none;
             z-index: 5;
         }
+        @media (max-width: 550px) {
+            #info { top: 8px; left: 8px; right: 8px; max-width: none; padding: 8px 12px; }
+            #info h2 { font-size: 18px; }
+            #controls { bottom: 8px; width: calc(100% - 16px); box-sizing: border-box;
+                flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 10px; border-radius: 16px; }
+            #controls button { padding: 6px 10px; }
+            #stats { bottom: 105px; right: 8px; }
+            .note { display: none; }
+        }
     </style>
 </head>
 <body>
 
     <div id="info">
         <h2>🌌 N-Body Gravitational System</h2>
-        <p><span style="color:#ffaa66;">●</span> Particle mass is proportional to sphere size</p>
-        <p><span style="color:#ffcc00;">➜</span> Colored arrows = current resultant gravitational force</p>
+        <p><span style="color:#ffaa66;">●</span> Larger spheres represent heavier bodies</p>
+        <p><span style="color:#ffcc00;">➜</span> Yellow arrows = current softened gravitational force</p>
         <p><span style="color:#88ccff;">━</span> Trail lines (last 300 steps)</p>
     </div>
 
@@ -120,7 +129,7 @@
         Total Energy: <span id="energy-display">0.00</span>
     </div>
 
-    <div class="note">🖱️ Drag to rotate · Scroll to zoom · All vectors rotate synchronously with view (covariance)</div>
+    <div class="note">🖱️ Drag to rotate · Scroll to zoom</div>
 
     <div id="controls">
         <button id="pause-btn">⏸ Pause</button>
@@ -140,14 +149,14 @@
         }
     </script>
 
+    <script src="./gravity.js"></script>
     <script type="module">
         import * as THREE from 'three';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
         // --- Parameters ---
         const NUM_BODIES = 12;               // Number of particles
-        const G = 0.5;                       // Gravitational constant (tuned for visible motion)
-        const DT = 0.02;                    // Time step
+        const DT = 1 / 180; // One simulated second per real second at steady frame rates.
         const TRAIL_LENGTH = 300;           // Number of trajectory points
         const MAX_FORCE_ARROW_LENGTH = 2.5; // Maximum arrow length (visual scaling)
 
@@ -205,7 +214,7 @@
                 this.pos = pos.clone();
                 this.vel = vel.clone();
                 this.mass = mass;
-                this.history = []; // Stores historical positions (Vector3)
+                this.force = new THREE.Vector3();
                 // Three.js objects
                 const size = 0.2 + 0.6 * (mass / 5.0); // Mass range 1~5 => size range 0.32~0.8
                 const color = new THREE.Color().setHSL(0.08 + 0.08 * (mass / 5.0), 0.9, 0.5); // Orange to red
@@ -223,7 +232,7 @@
                 // Trail line
                 this.trailGeo = new THREE.BufferGeometry();
                 this.trailPositions = new Float32Array(TRAIL_LENGTH * 3);
-                this.trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3));
+                this.trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3).setUsage(THREE.DynamicDrawUsage));
                 this.trailMat = new THREE.LineBasicMaterial({ 
                     color: color, 
                     transparent: true, 
@@ -232,92 +241,75 @@
                 });
                 this.trailLine = new THREE.Line(this.trailGeo, this.trailMat);
                 scene.add(this.trailLine);
+                this.trailLine.frustumCulled = false;
                 this.trailIndex = 0;
-                this.historyFilled = false;
+                this.trailCount = 0;
+                this.history = new Float32Array(TRAIL_LENGTH * 3);
 
                 // Force arrow (created later)
                 this.forceArrow = null;
             }
 
             // Update trajectory
-            updateTrail() {
-                const pos = this.pos;
-                // Save to history (circular buffer)
-                if (this.history.length < TRAIL_LENGTH) {
-                    this.history.push(pos.clone());
-                } else {
-                    this.history[this.trailIndex] = pos.clone();
-                }
+            recordPosition() {
+                this.pos.toArray(this.history, this.trailIndex * 3);
                 this.trailIndex = (this.trailIndex + 1) % TRAIL_LENGTH;
-
-                // Update line geometry
-                const count = this.history.length;
-                const positions = this.trailLine.geometry.attributes.position.array;
-                // Fill from oldest to newest
-                for (let i = 0; i < TRAIL_LENGTH; i++) {
-                    const idx = (this.trailIndex + i) % TRAIL_LENGTH;
-                    const p = (i < count) ? this.history[idx] : this.history[0];
-                    if (p) {
-                        positions[i*3] = p.x;
-                        positions[i*3+1] = p.y;
-                        positions[i*3+2] = p.z;
-                    }
-                }
-                this.trailLine.geometry.attributes.position.needsUpdate = true;
-                this.trailLine.geometry.setDrawRange(0, count);
+                this.trailCount = Math.min(this.trailCount + 1, TRAIL_LENGTH);
             }
 
-            // Update force arrow (direction = force direction, length proportional to force magnitude)
-            updateForceArrow(forceVec, show) {
-                if (!show) {
-                    if (this.forceArrow) {
-                        scene.remove(this.forceArrow);
-                        this.forceArrow = null;
-                    }
+            updateTrail() {
+                const start = (this.trailIndex - this.trailCount + TRAIL_LENGTH) % TRAIL_LENGTH;
+                for (let i = 0; i < this.trailCount; i++) {
+                    const from = ((start + i) % TRAIL_LENGTH) * 3;
+                    const to = i * 3;
+                    this.trailPositions[to] = this.history[from];
+                    this.trailPositions[to + 1] = this.history[from + 1];
+                    this.trailPositions[to + 2] = this.history[from + 2];
+                }
+                this.trailGeo.attributes.position.needsUpdate = true;
+                this.trailGeo.setDrawRange(0, this.trailCount);
+            }
+
+            updateForceArrow(show) {
+                const magnitude = this.force.length();
+                if (!show || magnitude < 1e-8) {
+                    if (this.forceArrow) this.forceArrow.visible = false;
                     return;
                 }
-                const force = forceVec.clone();
-                const mag = force.length();
-                if (mag < 1e-8) {
-                    if (this.forceArrow) {
-                        scene.remove(this.forceArrow);
-                        this.forceArrow = null;
-                    }
-                    return;
-                }
-                // Scale arrow length, but cap at maximum
-                let len = Math.min(mag * 0.3, MAX_FORCE_ARROW_LENGTH);
-                len = Math.max(len, 0.2); // Minimum length
-                const dir = force.clone().normalize();
-                
+                const length = Math.min(magnitude * 0.3, MAX_FORCE_ARROW_LENGTH);
+                arrowDirection.copy(this.force).divideScalar(magnitude);
                 if (!this.forceArrow) {
-                    this.forceArrow = new THREE.ArrowHelper(dir, this.pos, len, 0xffcc00, 0.25, 0.15);
+                    this.forceArrow = new THREE.ArrowHelper(arrowDirection, this.pos, length, 0xffcc00);
                     scene.add(this.forceArrow);
-                } else {
-                    this.forceArrow.position.copy(this.pos);
-                    this.forceArrow.setDirection(dir);
-                    this.forceArrow.setLength(len, 0.25, 0.15);
                 }
+                this.forceArrow.visible = true;
+                this.forceArrow.position.copy(this.pos);
+                this.forceArrow.setDirection(arrowDirection);
+                this.forceArrow.setLength(length, Math.min(0.25, length * 0.35), Math.min(0.15, length * 0.2));
             }
 
-            // Update mesh position
-            updateMesh() {
-                this.mesh.position.copy(this.pos);
-                if (this.forceArrow) {
-                    this.forceArrow.position.copy(this.pos);
-                }
-            }
-
-            // Cleanup (on reset)
             dispose() {
-                scene.remove(this.mesh);
-                scene.remove(this.trailLine);
-                if (this.forceArrow) scene.remove(this.forceArrow);
-                // Light cleanup, no deep traversal needed
+                scene.remove(this.mesh, this.trailLine);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
+                this.trailGeo.dispose();
+                this.trailMat.dispose();
+                if (this.forceArrow) {
+                    scene.remove(this.forceArrow);
+                    // ArrowHelper geometries are shared across arrows.
+                    this.forceArrow.line.material.dispose();
+                    this.forceArrow.cone.material.dispose();
+                }
             }
         }
 
         // --- Initialize System ---
+        const displacement = new THREE.Vector3();
+        const arrowDirection = new THREE.Vector3();
+        const forceToggle = document.getElementById('show-forces');
+        const stepDisplay = document.getElementById('step-counter');
+        const energyDisplay = document.getElementById('energy-display');
+        let accumulator = 0;
         let bodies = [];
         let stepCount = 0;
         let isPaused = false;
@@ -358,102 +350,22 @@
 
             // Reset step counter
             stepCount = 0;
-            document.getElementById('step-counter').textContent = stepCount;
-            // Force initial trajectory update
-            bodies.forEach(b => {
-                b.history = [];
-                b.trailIndex = 0;
-                b.historyFilled = false;
-                // Fill with initial position
-                for (let i = 0; i < Math.min(10, TRAIL_LENGTH); i++) {
-                    b.history.push(b.pos.clone());
-                }
-                b.updateTrail();
-                b.updateMesh();
-            });
-            updateEnergyDisplay();
+            accumulator = 0;
+            gravity.computeForces(bodies, displacement);
+            bodies.forEach(b => b.recordPosition());
+            updateScene();
         }
 
-        // --- Physics Calculation (Euler Integration) ---
-        function computeForces() {
-            const n = bodies.length;
-            const forces = bodies.map(() => new THREE.Vector3(0, 0, 0));
-            
-            // Compute all gravitational forces
-            for (let i = 0; i < n; i++) {
-                for (let j = i + 1; j < n; j++) {
-                    const bi = bodies[i];
-                    const bj = bodies[j];
-                    const diff = new THREE.Vector3().copy(bj.pos).sub(bi.pos);
-                    const distSq = diff.lengthSq();
-                    const dist = Math.sqrt(distSq);
-                    if (dist < 0.01) continue; // Avoid singularity
-                    const forceMag = G * bi.mass * bj.mass / distSq;
-                    const dir = diff.clone().normalize();
-                    const f = dir.multiplyScalar(forceMag);
-                    forces[i].add(f);
-                    forces[j].sub(f);
-                }
+        function updateScene() {
+            for (const body of bodies) {
+                body.mesh.position.copy(body.pos);
+                body.updateTrail();
+                body.updateForceArrow(forceToggle.checked);
             }
-            return forces;
+            stepDisplay.textContent = stepCount;
+            energyDisplay.textContent = gravity.energy(bodies).toFixed(2);
         }
 
-        function stepPhysics() {
-            if (isPaused) return;
-
-            const n = bodies.length;
-            const forces = computeForces();
-
-            // Update velocities and positions (semi-implicit Euler)
-            for (let i = 0; i < n; i++) {
-                const body = bodies[i];
-                const acc = forces[i].clone().divideScalar(body.mass);
-                body.vel.add(acc.multiplyScalar(DT));
-                body.pos.add(body.vel.clone().multiplyScalar(DT));
-                // Boundary bounce (optional, prevents flying too far)
-                const bound = 6;
-                if (Math.abs(body.pos.x) > bound) { body.pos.x = Math.sign(body.pos.x) * bound; body.vel.x *= -0.5; }
-                if (Math.abs(body.pos.y) > bound) { body.pos.y = Math.sign(body.pos.y) * bound; body.vel.y *= -0.5; }
-                if (Math.abs(body.pos.z) > bound) { body.pos.z = Math.sign(body.pos.z) * bound; body.vel.z *= -0.5; }
-            }
-
-            // Update meshes and trajectories
-            const showForces = document.getElementById('show-forces').checked;
-            for (let i = 0; i < n; i++) {
-                bodies[i].updateMesh();
-                bodies[i].updateTrail();
-                // Update force arrows
-                bodies[i].updateForceArrow(forces[i], showForces);
-            }
-
-            stepCount++;
-            document.getElementById('step-counter').textContent = stepCount;
-            if (stepCount % 10 === 0) {
-                updateEnergyDisplay();
-            }
-        }
-
-        // --- Energy Display (approximate) ---
-        function updateEnergyDisplay() {
-            let kinetic = 0, potential = 0;
-            const n = bodies.length;
-            for (let i = 0; i < n; i++) {
-                const bi = bodies[i];
-                kinetic += 0.5 * bi.mass * bi.vel.lengthSq();
-                for (let j = i+1; j < n; j++) {
-                    const bj = bodies[j];
-                    const diff = new THREE.Vector3().copy(bj.pos).sub(bi.pos);
-                    const dist = diff.length();
-                    if (dist > 0.01) {
-                        potential -= G * bi.mass * bj.mass / dist;
-                    }
-                }
-            }
-            const total = kinetic + potential;
-            document.getElementById('energy-display').textContent = total.toFixed(2);
-        }
-
-        // --- Interactive Controls ---
         document.getElementById('pause-btn').addEventListener('click', () => {
             isPaused = !isPaused;
             document.getElementById('pause-btn').textContent = isPaused ? '▶ Run' : '⏸ Pause';
@@ -463,18 +375,10 @@
             initSystem();
         });
 
-        document.getElementById('show-forces').addEventListener('change', (e) => {
-            const show = e.target.checked;
-            bodies.forEach(b => {
-                if (!show && b.forceArrow) {
-                    scene.remove(b.forceArrow);
-                    b.forceArrow = null;
-                }
-            });
-            // If toggled on, forces will be re-evaluated on the next physics step
+        forceToggle.addEventListener('change', () => {
+            for (const body of bodies) body.updateForceArrow(forceToggle.checked);
         });
 
-        // --- Window Resize ---
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
@@ -482,30 +386,28 @@
         });
 
         // --- Animation Loop ---
-        let lastTime = 0;
-        const stepsPerFrame = 3; // Multiple physics steps per frame for speed
-
+        let lastTime;
         function animate(time) {
             requestAnimationFrame(animate);
-
-            // Physics update
-            for (let i = 0; i < stepsPerFrame; i++) {
-                stepPhysics();
+            const elapsed = lastTime === undefined ? 0 : Math.min((time - lastTime) / 1000, 0.05);
+            lastTime = time;
+            if (!isPaused) {
+                accumulator += elapsed;
+                const previousStep = stepCount;
+                while (accumulator >= DT) {
+                    gravity.step(bodies, DT, displacement);
+                    bodies.forEach(b => b.recordPosition());
+                    accumulator -= DT;
+                    stepCount++;
+                }
+                if (stepCount !== previousStep) updateScene();
             }
-
             controls.update();
-
-            // Render
             renderer.render(scene, camera);
         }
 
-        // --- Start ---
         initSystem();
-        animate(0);
-
-        console.log('N-body gravity visualization started. Drag to rotate and observe all vectors rotating synchronously, verifying covariance.');
-        console.log('Colored arrows on each particle represent the current resultant gravitational force: direction = force direction, length = force magnitude.');
-
+        requestAnimationFrame(animate);
     </script>
 </body>
 </html>

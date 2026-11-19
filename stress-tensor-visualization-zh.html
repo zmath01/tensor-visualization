@@ -116,6 +116,12 @@
             padding-top: 8px;
             text-align: center;
         }
+        @media (max-width: 550px) {
+            #info-panel { box-sizing: border-box; top: auto; bottom: 8px; left: 8px; right: 8px;
+                min-width: 0; max-width: none; max-height: 50dvh; padding: 10px; overflow: auto;
+                pointer-events: auto; }
+            #note { display: none; }
+        }
     </style>
 </head>
 <body>
@@ -142,22 +148,23 @@
 
         <div class="slider-group">
             <div class="slider-item">
-                <label>n₁</label>
+                <label for="n1">n₁</label>
                 <input type="range" id="n1" min="-1" max="1" step="0.01" value="1.0">
                 <span id="n1-val">1.00</span>
             </div>
             <div class="slider-item">
-                <label>n₂</label>
+                <label for="n2">n₂</label>
                 <input type="range" id="n2" min="-1" max="1" step="0.01" value="0.0">
                 <span id="n2-val">0.00</span>
             </div>
             <div class="slider-item">
-                <label>n₃</label>
+                <label for="n3">n₃</label>
                 <input type="range" id="n3" min="-1" max="1" step="0.01" value="0.0">
                 <span id="n3-val">0.00</span>
             </div>
         </div>
 
+        <p id="normal-status" role="status" hidden>零向量无法确定平面法向。请调整任一滑块。</p>
         <div id="result-box">
             <div><span class="label">法向量 n = </span>(<span id="disp-n1">1.00</span>, <span id="disp-n2">0.00</span>, <span id="disp-n3">0.00</span>)</div>
             <div><span class="label">总应力 Pₙ = </span>(<span id="disp-pn1" class="highlight-yellow">0.00</span>, <span id="disp-pn2" class="highlight-yellow">0.00</span>, <span id="disp-pn3" class="highlight-yellow">0.00</span>)</div>
@@ -166,7 +173,7 @@
                 <span><span class="label">切向分量</span> <span id="disp-shear" class="highlight-cyan">0.00</span></span>
             </div>
         </div>
-        <div class="hint">💡 初始 n=(1,0,0)，Pₙ 与 P₁ 重合，验证法向=P₁₁，切向=√(P₁₂²+P₁₃²)</div>
+        <div class="hint">💡 初始 n=(1,0,0)，Pₙ 与 P₁ 重合，验证法向=P₁₁，切向=√(P₂₁²+P₃₁²)</div>
     </div>
 
     <div id="note">🖱️ 拖拽旋转 · 滚动缩放 · 调整滑块观察应力变化</div>
@@ -198,7 +205,7 @@
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.shadowMap.enabled = false;
-        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         document.body.appendChild(renderer.domElement);
 
         // --- CSS2 渲染器 (文字标签) ---
@@ -241,11 +248,15 @@
         const P = {
             cols: [
                 new THREE.Vector3( 3.0,  0.8,  0.4 ), // P1 (作用在 x1 面)
-                new THREE.Vector3( 0.6,  2.5,  0.9 ), // P2 (作用在 x2 面)
-                new THREE.Vector3( 0.3,  0.7,  2.0 )  // P3 (作用在 x3 面)
+                new THREE.Vector3( 0.8,  2.5,  0.9 ), // P2 (作用在 x2 面)
+                new THREE.Vector3( 0.4,  0.9,  2.0 )  // P3 (作用在 x3 面)
             ]
         };
-        const P_vecs = P.cols; 
+        const P_vecs = P.cols;
+        document.querySelectorAll('.matrix-cell').forEach((cell, i) => {
+            const value = P_vecs[i % 3].getComponent(Math.floor(i / 3));
+            cell.append(' = ' + value.toFixed(1));
+        });
         const SCALE = 0.7; 
 
         // --- 创建微元立方体 (线框) ---
@@ -266,15 +277,12 @@
         const wireframe = new THREE.LineSegments(edges, lineMat);
         scene.add(wireframe);
 
-        // --- 存储箭头和标签 ---
-        const labelObjects = [];
-
         // --- 工具：创建带标签的箭头 ---
-        function createLabeledArrow(direction, origin, color, labelText, lengthScale = 1.0) {
+        function createLabeledArrow(direction, origin, color, labelText) {
             if (direction.length() < 0.001) return null;
             const dirNorm = direction.clone().normalize();
-            const len = Math.min(direction.length() * SCALE * lengthScale, 2.5);
-            const finalLen = Math.max(len, 0.3);
+            const len = direction.length() * SCALE;
+            const finalLen = len;
             
             const arrow = new THREE.ArrowHelper(dirNorm, origin, finalLen, color, 0.2, 0.15);
             scene.add(arrow);
@@ -295,21 +303,17 @@
             const tipPos = origin.clone().add(dirNorm.clone().multiplyScalar(finalLen * 1.1));
             label.position.copy(tipPos);
             scene.add(label);
-            labelObjects.push(label);
 
             return arrow;
         }
 
-        // --- 创建三个主应力向量 P1, P2, P3 ---
+        // --- 创建三个坐标面的牵引向量 P1, P2, P3 ---
         const origin = new THREE.Vector3(0, 0, 0);
         const colors = [0xff4444, 0x44ff44, 0x4488ff];
         const labels = ['P₁', 'P₂', 'P₃'];
-        const arrowRefs = {};
 
         P_vecs.forEach((vec, idx) => {
-            const scaledVec = vec.clone().multiplyScalar(SCALE);
-            const arrow = createLabeledArrow(scaledVec, origin, colors[idx], labels[idx], 1.0);
-            if (arrow) arrowRefs[`P${idx+1}`] = arrow;
+            createLabeledArrow(vec, origin, colors[idx], labels[idx]);
         });
 
         // 虚线辅助线 (投影)
@@ -354,66 +358,39 @@
         scene.add(disk);
 
         // --- 总应力 P_n 的箭头 (黄色) ---
-        const pnColor = 0xffcc00;
-        let pnArrow = null;
-        let pnLabel = null;
+        const pnArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), origin, 1, 0xffcc00);
+        scene.add(pnArrow);
+        const tractionLabel = document.createElement('div');
+        tractionLabel.textContent = 'Pₙ';
+        tractionLabel.style.cssText = 'color:#ffcc00;background:#10121d;padding:2px 8px;border-radius:12px;pointer-events:none';
+        const pnLabel = new CSS2DObject(tractionLabel);
+        scene.add(pnLabel);
+        const resultFields = ['disp-n1', 'disp-n2', 'disp-n3', 'disp-pn1', 'disp-pn2', 'disp-pn3', 'disp-normal', 'disp-shear'];
+        const normalStatus = document.getElementById('normal-status');
 
         function updatePn(n) {
-            // 移除旧箭头
-            if (pnArrow) {
-                scene.remove(pnArrow);
-                pnArrow = null;
-            }
-            if (pnLabel) {
-                scene.remove(pnLabel);
-                pnLabel = null;
+            const valid = n.lengthSq() > 0;
+            nSphere.visible = disk.visible = pnArrow.visible = pnLabel.visible = valid;
+            normalStatus.hidden = valid;
+            if (!valid) {
+                for (const id of resultFields) document.getElementById(id).textContent = '—';
+                return;
             }
 
-            const nNorm = n.clone().normalize();
-            if (nNorm.length() < 0.001) return;
+            const nNorm = n.normalize();
+            const Pn = new THREE.Vector3();
+            P_vecs.forEach((vec, idx) => Pn.addScaledVector(vec, nNorm.getComponent(idx)));
+            const length = Pn.length() * SCALE;
+            pnArrow.setDirection(Pn.clone().normalize());
+            pnArrow.setLength(length, 0.25, 0.2);
+            pnLabel.position.copy(Pn).multiplyScalar(SCALE * 1.18);
 
-            // 计算 P_n = n1*P1 + n2*P2 + n3*P3
-            const Pn = new THREE.Vector3(0,0,0);
-            P_vecs.forEach((vec, idx) => {
-                Pn.add(vec.clone().multiplyScalar(nNorm.getComponent(idx)));
-            });
-
-            const scaledPn = Pn.clone().multiplyScalar(SCALE);
-            
-            if (scaledPn.length() > 0.01) {
-                pnArrow = new THREE.ArrowHelper(scaledPn.clone().normalize(), origin, Math.min(scaledPn.length(), 2.8), pnColor, 0.25, 0.2);
-                scene.add(pnArrow);
-
-                const div = document.createElement('div');
-                div.textContent = 'Pₙ';
-                div.style.color = '#ffcc00';
-                div.style.fontSize = '18px';
-                div.style.fontWeight = 'bold';
-                div.style.textShadow = '1px 1px 4px black';
-                div.style.background = 'rgba(0,0,0,0.6)';
-                div.style.padding = '2px 10px';
-                div.style.borderRadius = '12px';
-                div.style.border = '2px solid #ffcc00';
-                div.style.pointerEvents = 'none';
-                pnLabel = new CSS2DObject(div);
-                const tipPos = scaledPn.clone().normalize().multiplyScalar(scaledPn.length() * 1.1);
-                pnLabel.position.copy(tipPos);
-                scene.add(pnLabel);
-            }
-
-            // 更新小球 (法向量方向)
-            nSphere.position.copy(nNorm.clone().multiplyScalar(1.1));
-
-            // 更新圆盘
+            nSphere.position.copy(nNorm).multiplyScalar(1.1);
             disk.lookAt(nNorm);
-            disk.position.set(0,0,0);
-
-            // 更新 UI 信息
-            const n1 = nNorm.x, n2 = nNorm.y, n3 = nNorm.z;
+            const {x: n1, y: n2, z: n3} = nNorm;
             document.getElementById('disp-n1').textContent = n1.toFixed(3);
             document.getElementById('disp-n2').textContent = n2.toFixed(3);
             document.getElementById('disp-n3').textContent = n3.toFixed(3);
-            
             document.getElementById('disp-pn1').textContent = Pn.x.toFixed(3);
             document.getElementById('disp-pn2').textContent = Pn.y.toFixed(3);
             document.getElementById('disp-pn3').textContent = Pn.z.toFixed(3);
@@ -423,10 +400,6 @@
             const shearVec = Pn.clone().sub(normalVec);
             document.getElementById('disp-normal').textContent = normalComp.toFixed(3);
             document.getElementById('disp-shear').textContent = shearVec.length().toFixed(3);
-
-            document.getElementById('n1-val').textContent = n1.toFixed(2);
-            document.getElementById('n2-val').textContent = n2.toFixed(2);
-            document.getElementById('n3-val').textContent = n3.toFixed(2);
         }
 
         // --- 绑定滑块 ---
@@ -440,6 +413,9 @@
                 parseFloat(slider2.value),
                 parseFloat(slider3.value)
             );
+            [n.x, n.y, n.z].forEach((value, i) => {
+                document.getElementById('n' + (i + 1) + '-val').textContent = value.toFixed(2);
+            });
             updatePn(n);
         }
 
@@ -448,9 +424,7 @@
         slider3.addEventListener('input', onSliderChange);
 
         // 初始更新
-        setTimeout(() => {
-            onSliderChange();
-        }, 100);
+        onSliderChange();
 
         // --- 窗口自适应 ---
         window.addEventListener('resize', () => {
