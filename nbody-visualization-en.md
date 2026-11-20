@@ -1,9 +1,19 @@
 # N-body gravity visualization
 
-[Open the demo](nbody-visualization-en.html) to pause, reset, or toggle force arrows. Trails show the last 300 physics steps.
+[Open the demo](https://zmath01.github.io/tensor-visualization/nbody-visualization-en.html) to pause, reset, toggle force arrows, or orbit the camera. The yellow arrows show each body’s current net force. Arrow lengths are scaled and capped for readability. Sphere sizes encode mass visually. The model evolves softened point masses, with no collisions, merging, or reflecting walls.
 
-The simulation uses softened gravity (ε = 0.2) and fixed-step velocity Verlet integration. The energy readout uses the matching softened potential. Orbiting the camera changes the view of the force vectors.
+## Force and energy
 
-For a pair with displacement `r = xⱼ − xᵢ`, the force on body i is `G mᵢ mⱼ r / (|r|² + ε²)^(3/2)`. Body j receives the opposite force. The arrows show direction and scaled magnitude, with a length cap for readability. The system has no artificial walls, so unbound bodies can leave the initial view.
+For $r_{ij}=x_j-x_i$, the force on $i$ due to $j$ and its pair potential energy are
 
-The force is a vector. Rotating the coordinates also rotates the force components by the same orthogonal matrix because the pair distance is invariant. Dragging the view illustrates this geometry. Reset generates a new configuration. Use the wheel to zoom and right-drag to pan.
+$$
+F_{i\gets j}=\frac{G m_i m_j r_{ij}}{(\|r_{ij}\|^2+\varepsilon^2)^{3/2}},
+\qquad
+U_{ij}=-\frac{Gm_im_j}{\sqrt{\|r_{ij}\|^2+\varepsilon^2}}.
+$$
+
+This is Plummer softening. It gives a finite potential and a zero pair force when the positions coincide. For separations much larger than $\varepsilon$, the force approaches the Newtonian inverse-square law. The demo uses $G=0.5$ and $\varepsilon=0.2$ in simulation units. The displayed energy is $\sum_i m_i\|v_i\|^2/2+\sum_{i<j}U_{ij}$, with each pair counted once. [Dehnen, *Towards optimal softening in three-dimensional N-body codes*](https://doi.org/10.1046/j.1365-8711.2001.04237.x)
+
+The pair forces are equal and opposite and point along the separation. The continuous model conserves energy, total linear momentum, and total angular momentum. The demo advances with velocity Verlet at a fixed step of $1/180$ simulation time units. At each step it updates velocities by a half step, moves the positions, evaluates the new forces and potential together, then completes the velocity update. The numerical energy can vary, especially during close encounters. Trails show up to 300 sampled positions.
+
+A rotation or reflection multiplies all relative position vectors and forces by the same orthogonal matrix, preserving distances. Orbiting the camera changes their screen projections. Reset samples a new configuration. Unbound bodies may leave the initial view.

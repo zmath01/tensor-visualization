@@ -113,6 +113,9 @@
             #stats { bottom: 105px; right: 8px; }
             .note { display: none; }
         }
+        #demo-error { position: fixed; z-index: 30; top: 35%; inset-inline: 1rem;
+            margin: auto; max-width: 32rem; padding: 1rem; background: #301508; color: #fff; }
+        canvas { display: block; width: 100%; height: 100vh; height: 100dvh; }
     </style>
 </head>
 <body>
@@ -124,6 +127,8 @@
         <p><span style="color:#88ccff;">━</span> 轨迹线 (历史 300 步)</p>
     </div>
 
+    <p id="demo-error" role="alert" hidden>无法启动 3D 视图，请检查网络连接及 WebGL 支持。</p>
+
     <div id="stats">
         步数: <span id="step-counter">0</span><br>
         总能量: <span id="energy-display">0.00</span>
@@ -132,7 +137,7 @@
     <div class="note">🖱️ 拖拽旋转 · 滚轮缩放 · 可从不同方向观察引力向量</div>
 
     <div id="controls">
-        <button id="pause-btn">⏸ 暂停</button>
+        <button id="pause-btn" aria-pressed="false" data-pause="⏸ 暂停" data-resume="▶ 继续">⏸ 暂停</button>
         <label>
             <input type="checkbox" id="show-forces" checked> 显示力箭头
         </label>
@@ -150,268 +155,8 @@
     </script>
 
     <script src="./gravity.js"></script>
-    <script type="module">
-        import * as THREE from 'three';
-        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
-        // --- 参数 ---
-        const NUM_BODIES = 12;               // 质点数量
-        const DT = 1 / 180; // One simulated second per real second at steady frame rates.
-        const TRAIL_LENGTH = 300;           // 轨迹点数
-        const MAX_FORCE_ARROW_LENGTH = 2.5; // 箭头最大长度（视觉缩放）
-
-        // --- 场景 ---
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x0a0a1a);
-
-        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-        camera.position.set(8, 6, 12);
-        camera.lookAt(0, 0, 0);
-
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        document.body.appendChild(renderer.domElement);
-
-        // --- 控制器 ---
-        const controls = new OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.08;
-        controls.autoRotate = false;
-        controls.target.set(0, 0, 0);
-        controls.update();
-
-        // --- 灯光 ---
-        const ambient = new THREE.AmbientLight(0x404060);
-        scene.add(ambient);
-        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-        dirLight.position.set(2, 5, 4);
-        scene.add(dirLight);
-        const backLight = new THREE.DirectionalLight(0x446688, 0.6);
-        backLight.position.set(-3, -1, -4);
-        scene.add(backLight);
-
-        // 星空背景（小粒子）
-        const starsGeo = new THREE.BufferGeometry();
-        const starCount = 2000;
-        const starPos = new Float32Array(starCount * 3);
-        for (let i = 0; i < starCount * 3; i++) {
-            starPos[i] = (Math.random() - 0.5) * 200;
-        }
-        starsGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-        const starsMat = new THREE.PointsMaterial({ color: 0x88aaff, size: 0.15, transparent: true, opacity: 0.6 });
-        const stars = new THREE.Points(starsGeo, starsMat);
-        scene.add(stars);
-
-        // 辅助网格 (透明)
-        const gridHelper = new THREE.GridHelper(10, 20, 0x336699, 0x224466);
-        gridHelper.position.y = -3;
-        scene.add(gridHelper);
-
-        // 坐标轴
-        // const axesHelper = new THREE.AxesHelper(3);
-        // scene.add(axesHelper);
-
-        // --- 数据 ---
-        class Body {
-            constructor(pos, vel, mass) {
-                this.pos = pos.clone();
-                this.vel = vel.clone();
-                this.mass = mass;
-                this.force = new THREE.Vector3();
-                // Three.js 对象
-                const size = 0.2 + 0.6 * (mass / 5.0); // 质量范围 1~5 => 大小 0.32~0.8
-                const color = new THREE.Color().setHSL(0.08 + 0.08 * (mass / 5.0), 0.9, 0.5); // 从橙到红
-                const sphereGeo = new THREE.SphereGeometry(size, 24, 24);
-                const sphereMat = new THREE.MeshPhongMaterial({ 
-                    color: color,
-                    emissive: color,
-                    emissiveIntensity: 0.2,
-                    shininess: 30
-                });
-                this.mesh = new THREE.Mesh(sphereGeo, sphereMat);
-                this.mesh.position.copy(pos);
-                scene.add(this.mesh);
-
-                // 轨迹线
-                this.trailGeo = new THREE.BufferGeometry();
-                this.trailPositions = new Float32Array(TRAIL_LENGTH * 3);
-                this.trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3).setUsage(THREE.DynamicDrawUsage));
-                this.trailMat = new THREE.LineBasicMaterial({ 
-                    color: color, 
-                    transparent: true, 
-                    opacity: 0.3,
-                    linewidth: 1
-                });
-                this.trailLine = new THREE.Line(this.trailGeo, this.trailMat);
-                scene.add(this.trailLine);
-                this.trailLine.frustumCulled = false;
-                this.trailIndex = 0;
-                this.trailCount = 0;
-                this.history = new Float32Array(TRAIL_LENGTH * 3);
-
-                // 力箭头 (稍后创建)
-                this.forceArrow = null;
-            }
-
-            // 更新轨迹
-            recordPosition() {
-                this.pos.toArray(this.history, this.trailIndex * 3);
-                this.trailIndex = (this.trailIndex + 1) % TRAIL_LENGTH;
-                this.trailCount = Math.min(this.trailCount + 1, TRAIL_LENGTH);
-            }
-
-            updateTrail() {
-                const start = (this.trailIndex - this.trailCount + TRAIL_LENGTH) % TRAIL_LENGTH;
-                for (let i = 0; i < this.trailCount; i++) {
-                    const from = ((start + i) % TRAIL_LENGTH) * 3;
-                    const to = i * 3;
-                    this.trailPositions[to] = this.history[from];
-                    this.trailPositions[to + 1] = this.history[from + 1];
-                    this.trailPositions[to + 2] = this.history[from + 2];
-                }
-                this.trailGeo.attributes.position.needsUpdate = true;
-                this.trailGeo.setDrawRange(0, this.trailCount);
-            }
-
-            updateForceArrow(show) {
-                const magnitude = this.force.length();
-                if (!show || magnitude < 1e-8) {
-                    if (this.forceArrow) this.forceArrow.visible = false;
-                    return;
-                }
-                const length = Math.min(magnitude * 0.3, MAX_FORCE_ARROW_LENGTH);
-                arrowDirection.copy(this.force).divideScalar(magnitude);
-                if (!this.forceArrow) {
-                    this.forceArrow = new THREE.ArrowHelper(arrowDirection, this.pos, length, 0xffcc00);
-                    scene.add(this.forceArrow);
-                }
-                this.forceArrow.visible = true;
-                this.forceArrow.position.copy(this.pos);
-                this.forceArrow.setDirection(arrowDirection);
-                this.forceArrow.setLength(length, Math.min(0.25, length * 0.35), Math.min(0.15, length * 0.2));
-            }
-
-            dispose() {
-                scene.remove(this.mesh, this.trailLine);
-                this.mesh.geometry.dispose();
-                this.mesh.material.dispose();
-                this.trailGeo.dispose();
-                this.trailMat.dispose();
-                if (this.forceArrow) {
-                    scene.remove(this.forceArrow);
-                    // ArrowHelper geometries are shared across arrows.
-                    this.forceArrow.line.material.dispose();
-                    this.forceArrow.cone.material.dispose();
-                }
-            }
-        }
-
-        // --- 初始化系统 ---
-        const displacement = new THREE.Vector3();
-        const arrowDirection = new THREE.Vector3();
-        const forceToggle = document.getElementById('show-forces');
-        const stepDisplay = document.getElementById('step-counter');
-        const energyDisplay = document.getElementById('energy-display');
-        let accumulator = 0;
-        let bodies = [];
-        let stepCount = 0;
-        let isPaused = false;
-
-        function initSystem() {
-            // 清除旧物体
-            bodies.forEach(b => b.dispose());
-            bodies = [];
-
-            // 随机生成质点，位置在半径 4 的球体内，速度有轻微旋转
-            for (let i = 0; i < NUM_BODIES; i++) {
-                const pos = new THREE.Vector3(
-                    (Math.random() - 0.5) * 6,
-                    (Math.random() - 0.5) * 4,
-                    (Math.random() - 0.5) * 6
-                );
-                // 质量 1~5
-                const mass = 1 + Math.random() * 4;
-                // 速度：绕中心旋转 + 随机扰动
-                const r = pos.length();
-                if (r > 0.1) {
-                    const omega = 0.3 + Math.random() * 0.2;
-                    // 垂直于径向的方向 (在 xz 平面为主)
-                    const up = new THREE.Vector3(0, 1, 0);
-                    const tangent = new THREE.Vector3().crossVectors(pos, up).normalize();
-                    if (tangent.length() < 0.1) {
-                        tangent.set(0, 0, 1);
-                    }
-                    const speed = omega * r * 0.5;
-                    const vel = tangent.clone().multiplyScalar(speed);
-                    // 添加随机垂直扰动
-                    vel.y += (Math.random() - 0.5) * 0.5;
-                    bodies.push(new Body(pos, vel, mass));
-                } else {
-                    bodies.push(new Body(pos, new THREE.Vector3(0, 0.3, 0), mass));
-                }
-            }
-
-            // 重置步数
-            stepCount = 0;
-            accumulator = 0;
-            gravity.computeForces(bodies, displacement);
-            bodies.forEach(b => b.recordPosition());
-            updateScene();
-        }
-
-        function updateScene() {
-            for (const body of bodies) {
-                body.mesh.position.copy(body.pos);
-                body.updateTrail();
-                body.updateForceArrow(forceToggle.checked);
-            }
-            stepDisplay.textContent = stepCount;
-            energyDisplay.textContent = gravity.energy(bodies).toFixed(2);
-        }
-
-        document.getElementById('pause-btn').addEventListener('click', () => {
-            isPaused = !isPaused;
-            document.getElementById('pause-btn').textContent = isPaused ? '▶ 运行' : '⏸ 暂停';
-        });
-
-        document.getElementById('reset-btn').addEventListener('click', () => {
-            initSystem();
-        });
-
-        forceToggle.addEventListener('change', () => {
-            for (const body of bodies) body.updateForceArrow(forceToggle.checked);
-        });
-
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
-
-        // --- 动画循环 ---
-        let lastTime;
-        function animate(time) {
-            requestAnimationFrame(animate);
-            const elapsed = lastTime === undefined ? 0 : Math.min((time - lastTime) / 1000, 0.05);
-            lastTime = time;
-            if (!isPaused) {
-                accumulator += elapsed;
-                const previousStep = stepCount;
-                while (accumulator >= DT) {
-                    gravity.step(bodies, DT, displacement);
-                    bodies.forEach(b => b.recordPosition());
-                    accumulator -= DT;
-                    stepCount++;
-                }
-                if (stepCount !== previousStep) updateScene();
-            }
-            controls.update();
-            renderer.render(scene, camera);
-        }
-
-        initSystem();
-        requestAnimationFrame(animate);
-    </script>
+    <script src="./trail.js"></script>
+    <script src="./demo-render.js"></script>
+    <script src="./nbody-demo.js"></script>
 </body>
 </html>

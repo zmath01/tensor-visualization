@@ -1,0 +1,48 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    min-height: 100dvh;
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 350px);
+    color: #e3eaf2;
+    background: #10121d;
+    font: 15px/1.45 system-ui, sans-serif;
+}
+body[data-panel="left"] { grid-template-columns: minmax(280px, 350px) minmax(0, 1fr); }
+body[data-panel="left"] #info-panel { grid-area: 1 / 1; }
+#stress-view { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+#stress-view canvas { display: block; width: 100%; height: 100%; }
+.scene-labels { position: absolute; inset: 0; pointer-events: none; }
+.vector-label {
+    padding: 2px 6px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    background: #10121d;
+    font-weight: 650;
+    white-space: nowrap;
+}
+#info-panel { padding: 1.15rem; overflow: auto; background: #1b2131; }
+h1 { margin: 0 0 .55rem; font-size: 1.3rem; }
+p { margin: .55rem 0; }
+a { color: #add3ff; }
+#matrix-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; margin: .75rem 0; }
+.matrix-cell { padding: .35rem; text-align: center; border-radius: .4rem; background: #52352d; color: #ffd0a9; }
+.matrix-cell.diagonal { background: #204238; color: #a8ffca; }
+.matrix-cell strong { display: block; font-variant-numeric: tabular-nums; }
+.slider-item { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) 3rem; align-items: center; gap: .5rem; }
+input[type="range"] { width: 100%; min-height: 30px; }
+#result-box { margin: .75rem 0; padding: .65rem; border-radius: .4rem; background: #121622; font-variant-numeric: tabular-nums; }
+.hint { font-size: .9rem; color: #c7d4e4; }
+#normal-status, #demo-error { color: #ffd0a9; }
+#demo-error { position: absolute; z-index: 2; inset: auto 1rem 1rem; background: #30201b; padding: .65rem; }
+@media (max-width: 700px) {
+    body, body[data-panel="left"] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(175px, 46dvh) minmax(0, 1fr);
+    }
+    body[data-panel="left"] #info-panel { grid-area: 2 / 1; }
+    #info-panel { padding: .7rem .9rem; }
+    #matrix-grid { margin: .45rem 0; }
+}

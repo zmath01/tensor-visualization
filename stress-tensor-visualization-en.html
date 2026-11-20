@@ -1,449 +1,54 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Second-Order Stress Tensor · Interactive 3D Visualization</title>
-    <style>
-        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        #info-panel {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            background: rgba(0, 0, 0, 0.8);
-            color: white;
-            padding: 20px;
-            border-radius: 12px;
-            backdrop-filter: blur(4px);
-            border: 1px solid #444;
-            min-width: 280px;
-            pointer-events: none;
-            z-index: 10;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-        }
-        #info-panel h2 {
-            margin: 0 0 12px 0;
-            font-size: 18px;
-            color: #ffaa66;
-            text-align: center;
-            border-bottom: 1px solid #444;
-            padding-bottom: 8px;
-        }
-        #matrix-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 8px;
-            margin: 12px 0;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-        }
-        .matrix-cell {
-            background: #2a2a2a;
-            padding: 8px;
-            text-align: center;
-            border-radius: 6px;
-            font-size: 18px;
-        }
-        .diagonal { background: #1e5a3a; color: #7dffb3; border: 1px solid #3a9b6e; }
-        .off-diagonal { background: #5a3a1e; color: #ffb37d; border: 1px solid #9b6e3a; }
-        .legend {
-            display: flex;
-            justify-content: space-around;
-            margin: 10px 0 15px 0;
-            font-size: 14px;
-        }
-        .legend-item { display: flex; align-items: center; gap: 6px; }
-        .color-box { width: 16px; height: 16px; border-radius: 4px; }
-        .slider-group {
-            pointer-events: auto;
-            margin-top: 10px;
-            border-top: 1px solid #444;
-            padding-top: 15px;
-        }
-        .slider-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 8px;
-        }
-        .slider-item label {
-            width: 20px;
-            font-weight: bold;
-            color: #aaa;
-        }
-        .slider-item input {
-            flex: 1;
-            cursor: pointer;
-            accent-color: #ffaa66;
-        }
-        .slider-item span {
-            width: 50px;
-            text-align: right;
-            font-family: monospace;
-            color: #ffaa66;
-        }
-        #result-box {
-            background: #111;
-            border-radius: 8px;
-            padding: 12px;
-            margin-top: 12px;
-            font-family: monospace;
-            font-size: 14px;
-            border-left: 4px solid #ffaa00;
-        }
-        #result-box .label { color: #aaa; }
-        .highlight-yellow { color: #ffcc00; font-weight: bold; }
-        .highlight-cyan { color: #66eeff; font-weight: bold; }
-        #note {
-            position: absolute;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(0,0,0,0.6);
-            color: #ccc;
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 14px;
-            backdrop-filter: blur(2px);
-            pointer-events: none;
-            z-index: 10;
-        }
-        .hint {
-            font-size: 13px;
-            color: #88ccff;
-            margin-top: 8px;
-            border-top: 1px solid #333;
-            padding-top: 8px;
-            text-align: center;
-        }
-        @media (max-width: 550px) {
-            #info-panel { box-sizing: border-box; top: auto; bottom: 8px; left: 8px; right: 8px;
-                min-width: 0; max-width: none; max-height: 50dvh; padding: 10px; overflow: auto;
-                pointer-events: auto; }
-            #note { display: none; }
-        }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cauchy Stress Tensor</title>
+    <link rel="stylesheet" href="./stress-demo.css">
 </head>
-<body>
-
-    <div id="info-panel">
-        <h2>📐 Stress Tensor <span style="font-weight:normal;font-size:14px;color:#aaa;">P</span></h2>
-        
-        <div id="matrix-grid">
-            <div class="matrix-cell diagonal">P₁₁ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Normal</span></div>
-            <div class="matrix-cell off-diagonal">P₁₂ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Shear</span></div>
-            <div class="matrix-cell off-diagonal">P₁₃ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Shear</span></div>
-            <div class="matrix-cell off-diagonal">P₂₁ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Shear</span></div>
-            <div class="matrix-cell diagonal">P₂₂ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Normal</span></div>
-            <div class="matrix-cell off-diagonal">P₂₃ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Shear</span></div>
-            <div class="matrix-cell off-diagonal">P₃₁ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Shear</span></div>
-            <div class="matrix-cell off-diagonal">P₃₂ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Shear</span></div>
-            <div class="matrix-cell diagonal">P₃₃ <span style="font-weight:normal;font-size:12px;display:block;color:#aaa;">Normal</span></div>
-        </div>
-
-        <div class="legend">
-            <div class="legend-item"><div class="color-box" style="background:#7dffb3;"></div> Normal Stress (Diagonal)</div>
-            <div class="legend-item"><div class="color-box" style="background:#ffb37d;"></div> Shear Stress (Off-Diagonal)</div>
-        </div>
-
-        <div class="slider-group">
-            <div class="slider-item">
-                <label for="n1">n₁</label>
-                <input type="range" id="n1" min="-1" max="1" step="0.01" value="1.0">
-                <span id="n1-val">1.00</span>
-            </div>
-            <div class="slider-item">
-                <label for="n2">n₂</label>
-                <input type="range" id="n2" min="-1" max="1" step="0.01" value="0.0">
-                <span id="n2-val">0.00</span>
-            </div>
-            <div class="slider-item">
-                <label for="n3">n₃</label>
-                <input type="range" id="n3" min="-1" max="1" step="0.01" value="0.0">
-                <span id="n3-val">0.00</span>
-            </div>
-        </div>
-
-        <p id="normal-status" role="status" hidden>Choose a nonzero vector to define the plane normal.</p>
-        <div id="result-box">
-            <div><span class="label">Normal vector n = </span>(<span id="disp-n1">1.00</span>, <span id="disp-n2">0.00</span>, <span id="disp-n3">0.00</span>)</div>
-            <div><span class="label">Traction Pₙ = </span>(<span id="disp-pn1" class="highlight-yellow">0.00</span>, <span id="disp-pn2" class="highlight-yellow">0.00</span>, <span id="disp-pn3" class="highlight-yellow">0.00</span>)</div>
-            <div style="display:flex; justify-content:space-between; margin-top:6px; border-top:1px solid #333; padding-top:6px;">
-                <span><span class="label">Normal component</span> <span id="disp-normal" class="highlight-cyan">0.00</span></span>
-                <span><span class="label">Shear component</span> <span id="disp-shear" class="highlight-cyan">0.00</span></span>
-            </div>
-        </div>
-        <div class="hint">💡 Initially n=(1,0,0), Pₙ coincides with P₁. Verify that normal component = P₁₁ and shear component = √(P₂₁²+P₃₁²).</div>
+<body data-panel="left">
+    <div id="stress-view">
+        <p id="demo-error" role="alert" hidden>The 3D view could not start. Check your connection and WebGL support.</p>
     </div>
-
-    <div id="note">🖱️ Drag to rotate · Scroll to zoom · Adjust the plane normal</div>
-
-    <!-- Three.js -->
+    <main id="info-panel">
+        <h1>Cauchy Stress Tensor</h1>
+        <p class="hint">Drag to orbit and scroll to zoom. Sliders define a direction, which is normalized to a unit vector.</p>
+        <div id="matrix-grid">
+            <div class="matrix-cell diagonal">P₁₁<strong>—</strong></div>
+            <div class="matrix-cell">P₁₂<strong>—</strong></div>
+            <div class="matrix-cell">P₁₃<strong>—</strong></div>
+            <div class="matrix-cell">P₂₁<strong>—</strong></div>
+            <div class="matrix-cell diagonal">P₂₂<strong>—</strong></div>
+            <div class="matrix-cell">P₂₃<strong>—</strong></div>
+            <div class="matrix-cell">P₃₁<strong>—</strong></div>
+            <div class="matrix-cell">P₃₂<strong>—</strong></div>
+            <div class="matrix-cell diagonal">P₃₃<strong>—</strong></div>
+        </div>
+        <p class="hint">Green entries give normal stress on the coordinate faces. Orange entries give shear components on those faces.</p>
+        <div class="slider-item"><label for="n1">n₁</label><input type="range" id="n1" min="-1" max="1" step="0.01" value="1"><span id="n1-val">1.00</span></div>
+        <div class="slider-item"><label for="n2">n₂</label><input type="range" id="n2" min="-1" max="1" step="0.01" value="0"><span id="n2-val">0.00</span></div>
+        <div class="slider-item"><label for="n3">n₃</label><input type="range" id="n3" min="-1" max="1" step="0.01" value="0"><span id="n3-val">0.00</span></div>
+        <p id="normal-status" role="status" hidden>Choose a nonzero direction to define the plane normal.</p>
+        <div id="result-box">
+            <div>n = (<span id="disp-n1">—</span>, <span id="disp-n2">—</span>, <span id="disp-n3">—</span>)</div>
+            <div>Pₙ = (<span id="disp-pn1">—</span>, <span id="disp-pn2">—</span>, <span id="disp-pn3">—</span>)</div>
+            <div>Signed normal stress σₙ: <span id="disp-normal">—</span></div>
+            <div>Shear magnitude ‖τ‖: <span id="disp-shear">—</span></div>
+        </div>
+        <label><input id="show-components" type="checkbox"> Show normal and shear components</label>
+        <p class="hint">Yellow shows traction Pₙ, teal its normal component σₙ n, and pink its shear component τ.</p>
+        <p><a href="https://github.com/zmath01/tensor-visualization/blob/main/stress-tensor-visualization-en.md">Formulas and conventions</a></p>
+    </main>
     <script type="importmap">
-        {
-            "imports": {
-                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-            }
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
         }
+    }
     </script>
-
-    <script type="module">
-        import * as THREE from 'three';
-        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-
-        // --- Initialize Scene ---
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x111122);
-
-        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-        camera.position.set(4, 3, 6);
-        camera.lookAt(0, 0, 0);
-
-        // --- Renderers ---
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = false;
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        document.body.appendChild(renderer.domElement);
-
-        const labelRenderer = new CSS2DRenderer();
-        labelRenderer.setSize(window.innerWidth, window.innerHeight);
-        labelRenderer.domElement.style.position = 'absolute';
-        labelRenderer.domElement.style.top = '0px';
-        labelRenderer.domElement.style.left = '0px';
-        labelRenderer.domElement.style.pointerEvents = 'none';
-        document.body.appendChild(labelRenderer.domElement);
-
-        // --- Controls ---
-        const controls = new OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.05;
-        controls.autoRotate = false;
-        controls.target.set(0, 0, 0);
-        controls.update();
-
-        // --- Lighting ---
-        const ambientLight = new THREE.AmbientLight(0x404060);
-        scene.add(ambientLight);
-        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-        dirLight.position.set(2, 5, 3);
-        scene.add(dirLight);
-        const backLight = new THREE.DirectionalLight(0x446688, 0.5);
-        backLight.position.set(-2, -1, -3);
-        scene.add(backLight);
-
-        // --- Helpers ---
-        const gridHelper = new THREE.GridHelper(3, 12, 0x88aaff, 0x334466);
-        gridHelper.position.y = -1.2;
-        scene.add(gridHelper);
-        
-        const axesHelper = new THREE.AxesHelper(2.2);
-        scene.add(axesHelper);
-
-        // --- Define Stress Tensor (Matrix) ---
-        // Columns represent P1, P2, P3 respectively
-        const P = {
-            cols: [
-                new THREE.Vector3( 3.0,  0.8,  0.4 ), // P1 (acting on x1 face)
-                new THREE.Vector3( 0.8,  2.5,  0.9 ), // P2 (acting on x2 face)
-                new THREE.Vector3( 0.4,  0.9,  2.0 )  // P3 (acting on x3 face)
-            ]
-        };
-        const P_vecs = P.cols;
-        document.querySelectorAll('.matrix-cell').forEach((cell, i) => {
-            const value = P_vecs[i % 3].getComponent(Math.floor(i / 3));
-            cell.append(' = ' + value.toFixed(1));
-        });
-        const SCALE = 0.7; 
-
-        // --- Create Infinitesimal Cube (Wireframe) ---
-        const cubeSize = 1.8;
-        const cubeGeo = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
-        const cubeMat = new THREE.MeshPhongMaterial({
-            color: 0x3a6ea5,
-            transparent: true,
-            opacity: 0.15,
-            wireframe: false,
-            side: THREE.DoubleSide
-        });
-        const cube = new THREE.Mesh(cubeGeo, cubeMat);
-        scene.add(cube);
-
-        const edges = new THREE.EdgesGeometry(cubeGeo);
-        const lineMat = new THREE.LineBasicMaterial({ color: 0x88ccff, transparent: true, opacity: 0.6 });
-        const wireframe = new THREE.LineSegments(edges, lineMat);
-        scene.add(wireframe);
-
-        // --- Helper: Create labeled arrow ---
-        function createLabeledArrow(direction, origin, color, labelText) {
-            if (direction.length() < 0.001) return null;
-            const dirNorm = direction.clone().normalize();
-            const len = direction.length() * SCALE;
-            const finalLen = len;
-            
-            const arrow = new THREE.ArrowHelper(dirNorm, origin, finalLen, color, 0.2, 0.15);
-            scene.add(arrow);
-
-            const div = document.createElement('div');
-            div.textContent = labelText;
-            div.style.color = '#fff';
-            div.style.fontSize = '16px';
-            div.style.fontWeight = 'bold';
-            div.style.textShadow = '1px 1px 3px black';
-            div.style.background = 'rgba(0,0,0,0.5)';
-            div.style.padding = '2px 8px';
-            div.style.borderRadius = '12px';
-            div.style.border = '1px solid ' + new THREE.Color(color).getStyle();
-            div.style.pointerEvents = 'none';
-            
-            const label = new CSS2DObject(div);
-            const tipPos = origin.clone().add(dirNorm.clone().multiplyScalar(finalLen * 1.1));
-            label.position.copy(tipPos);
-            scene.add(label);
-
-            return arrow;
-        }
-
-        // --- Create three coordinate-face traction vectors P1, P2, P3 ---
-        const origin = new THREE.Vector3(0, 0, 0);
-        const colors = [0xff4444, 0x44ff44, 0x4488ff];
-        const labels = ['P₁', 'P₂', 'P₃'];
-
-        P_vecs.forEach((vec, idx) => {
-            createLabeledArrow(vec, origin, colors[idx], labels[idx]);
-        });
-
-        // --- Dashed projection lines ---
-        function createDashedLine(from, to, color) {
-            const points = [from, to];
-            const geometry = new THREE.BufferGeometry().setFromPoints(points);
-            const material = new THREE.LineDashedMaterial({ color: color, dashSize: 0.05, gapSize: 0.03, transparent: true, opacity: 0.3 });
-            const line = new THREE.Line(geometry, material);
-            line.computeLineDistances();
-            scene.add(line);
-            return line;
-        }
-
-        P_vecs.forEach((vec, idx) => {
-            const end = vec.clone().multiplyScalar(SCALE);
-            const axis = new THREE.Vector3(0,0,0);
-            if (idx === 0) axis.set(end.x, 0, 0);
-            else if (idx === 1) axis.set(0, end.y, 0);
-            else if (idx === 2) axis.set(0, 0, end.z);
-            if (axis.length() > 0.1) {
-                createDashedLine(origin, axis, 0x88aaff);
-                createDashedLine(axis, end, 0x88aaff);
-            }
-        });
-
-        // --- Normal vector n representation (sphere) ---
-        const sphereGeo = new THREE.SphereGeometry(0.08, 16, 16);
-        const sphereMat = new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x4488ff });
-        const nSphere = new THREE.Mesh(sphereGeo, sphereMat);
-        scene.add(nSphere);
-
-        // --- Plane for normal vector n (disk) ---
-        const diskGeo = new THREE.CircleGeometry(0.9, 24);
-        const diskMat = new THREE.MeshPhongMaterial({
-            color: 0x4488ff,
-            transparent: true,
-            opacity: 0.15,
-            side: THREE.DoubleSide,
-            depthWrite: false
-        });
-        const disk = new THREE.Mesh(diskGeo, diskMat);
-        scene.add(disk);
-
-        // --- Total stress P_n arrow (yellow) ---
-        const pnArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), origin, 1, 0xffcc00);
-        scene.add(pnArrow);
-        const tractionLabel = document.createElement('div');
-        tractionLabel.textContent = 'Pₙ';
-        tractionLabel.style.cssText = 'color:#ffcc00;background:#10121d;padding:2px 8px;border-radius:12px;pointer-events:none';
-        const pnLabel = new CSS2DObject(tractionLabel);
-        scene.add(pnLabel);
-        const resultFields = ['disp-n1', 'disp-n2', 'disp-n3', 'disp-pn1', 'disp-pn2', 'disp-pn3', 'disp-normal', 'disp-shear'];
-        const normalStatus = document.getElementById('normal-status');
-
-        function updatePn(n) {
-            const valid = n.lengthSq() > 0;
-            nSphere.visible = disk.visible = pnArrow.visible = pnLabel.visible = valid;
-            normalStatus.hidden = valid;
-            if (!valid) {
-                for (const id of resultFields) document.getElementById(id).textContent = '—';
-                return;
-            }
-
-            const nNorm = n.normalize();
-            const Pn = new THREE.Vector3();
-            P_vecs.forEach((vec, idx) => Pn.addScaledVector(vec, nNorm.getComponent(idx)));
-            const length = Pn.length() * SCALE;
-            pnArrow.setDirection(Pn.clone().normalize());
-            pnArrow.setLength(length, 0.25, 0.2);
-            pnLabel.position.copy(Pn).multiplyScalar(SCALE * 1.18);
-
-            nSphere.position.copy(nNorm).multiplyScalar(1.1);
-            disk.lookAt(nNorm);
-            const {x: n1, y: n2, z: n3} = nNorm;
-            document.getElementById('disp-n1').textContent = n1.toFixed(3);
-            document.getElementById('disp-n2').textContent = n2.toFixed(3);
-            document.getElementById('disp-n3').textContent = n3.toFixed(3);
-            document.getElementById('disp-pn1').textContent = Pn.x.toFixed(3);
-            document.getElementById('disp-pn2').textContent = Pn.y.toFixed(3);
-            document.getElementById('disp-pn3').textContent = Pn.z.toFixed(3);
-
-            const normalComp = Pn.dot(nNorm);
-            const normalVec = nNorm.clone().multiplyScalar(normalComp);
-            const shearVec = Pn.clone().sub(normalVec);
-            document.getElementById('disp-normal').textContent = normalComp.toFixed(3);
-            document.getElementById('disp-shear').textContent = shearVec.length().toFixed(3);
-        }
-
-        // --- Bind sliders ---
-        const slider1 = document.getElementById('n1');
-        const slider2 = document.getElementById('n2');
-        const slider3 = document.getElementById('n3');
-
-        function onSliderChange() {
-            const n = new THREE.Vector3(
-                parseFloat(slider1.value),
-                parseFloat(slider2.value),
-                parseFloat(slider3.value)
-            );
-            [n.x, n.y, n.z].forEach((value, i) => {
-                document.getElementById('n' + (i + 1) + '-val').textContent = value.toFixed(2);
-            });
-            updatePn(n);
-        }
-
-        slider1.addEventListener('input', onSliderChange);
-        slider2.addEventListener('input', onSliderChange);
-        slider3.addEventListener('input', onSliderChange);
-
-        // Initial update
-        onSliderChange();
-
-        // --- Resize handler ---
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            labelRenderer.setSize(window.innerWidth, window.innerHeight);
-        });
-
-        // --- Animation loop ---
-        function animate() {
-            requestAnimationFrame(animate);
-            controls.update();
-            renderer.render(scene, camera);
-            labelRenderer.render(scene, camera);
-        }
-
-        animate();
-
-        console.log('Stress tensor visualization started! Initial n=(1,0,0), verifying Pn = P1.');
-    </script>
+    <script src="./demo-render.js"></script>
+    <script src="./stress.js"></script>
+    <script src="./stress-demo.js"></script>
 </body>
 </html>
